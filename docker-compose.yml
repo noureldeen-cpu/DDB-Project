@@ -1,0 +1,128 @@
+services:
+  crdb1:
+    image: cockroachdb/cockroach:v23.1.0
+    container_name: crdb1
+    hostname: crdb1
+    command: >
+      start
+      --insecure
+      --advertise-addr=crdb1:26257
+      --listen-addr=0.0.0.0:26257
+      --http-addr=0.0.0.0:8080
+      --join=crdb1:26257,crdb2:26257,crdb3:26257
+    ports:
+      - "26258:26257"
+      - "8090:8080"
+    volumes:
+      - crdb1_data:/cockroach/cockroach-data
+    networks:
+      - crdb-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health?ready=1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  crdb2:
+    image: cockroachdb/cockroach:v23.1.0
+    container_name: crdb2
+    hostname: crdb2
+    command: >
+      start
+      --insecure
+      --advertise-addr=crdb2:26257
+      --listen-addr=0.0.0.0:26257
+      --http-addr=0.0.0.0:8080
+      --join=crdb1:26257,crdb2:26257,crdb3:26257
+    ports:
+      - "26259:26257"
+      - "8081:8080"
+    volumes:
+      - crdb2_data:/cockroach/cockroach-data
+    networks:
+      - crdb-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health?ready=1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  crdb3:
+    image: cockroachdb/cockroach:v23.1.0
+    container_name: crdb3
+    hostname: crdb3
+    command: >
+      start
+      --insecure
+      --advertise-addr=crdb3:26257
+      --listen-addr=0.0.0.0:26257
+      --http-addr=0.0.0.0:8080
+      --join=crdb1:26257,crdb2:26257,crdb3:26257
+    ports:
+      - "26260:26257"
+      - "8082:8080"
+    volumes:
+      - crdb3_data:/cockroach/cockroach-data
+    networks:
+      - crdb-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health?ready=1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  crdb-init:
+    image: cockroachdb/cockroach:v23.1.0
+    container_name: crdb-init
+    depends_on:
+      - crdb1
+      - crdb2
+      - crdb3
+    volumes:
+      - ./db/schema.sql:/schema.sql:ro
+    networks:
+      - crdb-net
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        echo "Waiting for crdb1 to start listening..."
+        until curl -sf http://crdb1:8080/health > /dev/null 2>&1; do
+          sleep 2
+        done
+
+        echo "Initializing CockroachDB cluster (if not already initialized)..."
+        cockroach init --insecure --host=crdb1:26257 || true
+
+        echo "Waiting for cluster to become ready..."
+        until curl -sf "http://crdb1:8080/health?ready=1" > /dev/null 2>&1; do
+          sleep 2
+        done
+
+        echo "Applying distributed banking database schema..."
+        cockroach sql --insecure --host=crdb1:26257 < /schema.sql
+        echo "Cluster initialization and schema setup complete."
+    restart: "no"
+
+  haproxy:
+    image: haproxy:3.0-alpine
+    container_name: haproxy
+    depends_on:
+      crdb-init:
+        condition: service_completed_successfully
+    ports:
+      - "26257:26257"
+      - "8404:8404"
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      - crdb-net
+    restart: unless-stopped
+
+volumes:
+  crdb1_data:
+  crdb2_data:
+  crdb3_data:
+
+networks:
+  crdb-net:
+    driver: bridge

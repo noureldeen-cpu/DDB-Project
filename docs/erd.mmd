@@ -1,0 +1,21 @@
+erDiagram
+    ACCOUNTS {
+        UUID id PK "gen_random_uuid()"
+        STRING owner_name "NOT NULL"
+        DECIMAL balance "DECIMAL(18,2) NOT NULL CHECK (balance >= 0)"
+        TIMESTAMPTZ created_at "NOT NULL DEFAULT now()"
+    }
+
+    TRANSACTIONS {
+        UUID id PK "gen_random_uuid()"
+        STRING idempotency_key UK "UNIQUE NOT NULL"
+        UUID from_account_id FK "NOT NULL -> accounts.id"
+        UUID to_account_id FK "NOT NULL -> accounts.id"
+        DECIMAL amount "DECIMAL(18,2) NOT NULL CHECK (amount > 0)"
+        STRING status "NOT NULL"
+        INT node_id "Serving CockroachDB node"
+        TIMESTAMPTZ created_at "NOT NULL DEFAULT now()"
+    }
+
+    ACCOUNTS ||--o{ TRANSACTIONS : "sends (from_account_id)"
+    ACCOUNTS ||--o{ TRANSACTIONS : "receives (to_account_id)"
