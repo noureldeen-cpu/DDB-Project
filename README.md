@@ -6,7 +6,7 @@ A production-structured Distributed Database Systems project built with **Cockro
 
 ## Architecture Overview
 
-```
+```text
                      +------------------------+
                      |   Clients / Locust /   |
                      |   Swagger UI (/docs)   |
@@ -37,6 +37,7 @@ A production-structured Distributed Database Systems project built with **Cockro
 ```
 
 ### Key Distributed Systems Guarantees
+
 - **3-Node Raft Consensus**: Every table range is replicated across `crdb1`, `crdb2`, and `crdb3` (default replication factor 3), tolerating 1 node failure (`quorum = 2/3`) with zero data loss.
 - **UUID Primary Keys (`gen_random_uuid()`)**: Avoids sequential integer range hotspots by scattering inserts evenly across Raft ranges.
 - **HAProxy Health-Checked Load Balancing**: Balances SQL connections across healthy CockroachDB nodes using `GET /health?ready=1` on port `8080` (`roundrobin`).
@@ -108,26 +109,30 @@ erDiagram
 The `crdb-init` container automatically runs `cockroach init` and applies `db/schema.sql` once the nodes are listening.
 
 **PowerShell (Windows):**
+
 ```powershell
 docker compose up -d
 docker compose ps
 ```
 
 **Bash (Linux/macOS):**
+
 ```bash
 docker compose up -d
 docker compose ps
 ```
 
 Verify the dashboards in your browser:
-- **CockroachDB Admin UI**: http://localhost:8090 (mapped from container port `8080`)
-- **HAProxy Stats Dashboard**: http://localhost:8404
+
+- **CockroachDB Admin UI**: `http://localhost:8090` (mapped from container port `8080`)
+- **HAProxy Stats Dashboard**: `http://localhost:8404`
 
 ---
 
 ### 2. Install Python Dependencies & Launch FastAPI
 
 **PowerShell (Windows):**
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -136,6 +141,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 **Bash (Linux/macOS):**
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -144,11 +150,13 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 Optional environment variable override (defaults to HAProxy on `localhost:26257`):
+
 - PowerShell: `$env:DATABASE_URL="postgresql://root@localhost:26257/bank?sslmode=disable"`
 - Bash: `export DATABASE_URL="postgresql://root@localhost:26257/bank?sslmode=disable"`
 
 Open **Swagger UI** at:
-- http://localhost:8000/docs
+
+- `http://localhost:8000/docs`
 
 ---
 
@@ -157,17 +165,21 @@ Open **Swagger UI** at:
 In a new terminal (with the virtual environment activated):
 
 **PowerShell / Bash (Web UI mode):**
+
 ```bash
 locust -f load_test/locustfile.py --host http://127.0.0.1:8000
 ```
-Open http://localhost:8089 and start a swarm (e.g., **50 users**, **spawn rate 10**).
+
+Open `http://localhost:8089` and start a swarm (e.g., **50 users**, **spawn rate 10**).
 
 **PowerShell / Bash (Headless 30-second burst):**
+
 ```bash
 locust -f load_test/locustfile.py --host http://127.0.0.1:8000 --headless -u 50 -r 10 -t 30s
 ```
 
 Watch the FastAPI terminal logs to observe `SerializationFailure (SQLSTATE 40001)` retries being caught and resolved transparently, then inspect node distribution via:
+
 - `GET http://127.0.0.1:8000/stats/nodes`
 
 ---
@@ -177,6 +189,7 @@ Watch the FastAPI terminal logs to observe `SerializationFailure (SQLSTATE 40001
 In terminal 1, start the standalone multi-threaded stress and failover script:
 
 **PowerShell / Bash:**
+
 ```bash
 python load_test/stress_failover.py --url http://127.0.0.1:8000 --threads 10 --duration 60
 ```
@@ -184,11 +197,13 @@ python load_test/stress_failover.py --url http://127.0.0.1:8000 --threads 10 --d
 While the script is actively inserting accounts and transferring funds across shared hot accounts, run the following in terminal 2:
 
 **PowerShell / Bash:**
+
 ```bash
 docker stop crdb2
 ```
 
 Observe:
+
 1. `stress_failover.py` continues completing requests with **0 errors** while traffic shifts to the surviving nodes (`crdb1` and `crdb3`).
 2. FastAPI logs show connection failover events acquiring fresh pooled connections from HAProxy.
 3. HAProxy stats (`http://localhost:8404`) mark `crdb2` as `DOWN`.
@@ -197,6 +212,7 @@ Observe:
 To restore the stopped node back into the cluster:
 
 **PowerShell / Bash:**
+
 ```bash
 docker start crdb2
 ```
@@ -206,6 +222,7 @@ docker start crdb2
 ### 5. Teardown
 
 **PowerShell / Bash:**
+
 ```bash
 docker compose down -v
 ```
